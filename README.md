@@ -39,9 +39,11 @@ Configure via `PaperlessNgxMCPSharp.json` or environment variables. Environment 
 | `Server:Port` | `5708` | HTTP port. |
 | `Server:Path` | `/mcp` | MCP endpoint path. |
 | `Server:WindowsServiceName` | `PaperlessNgxMCPSharp` | Service name when running under SCM. |
-| `Server:Password` | blank | Optional MCP endpoint password; blank disables password auth. |
+| `Server:Password` | blank | MCP endpoint password. Blank disables password auth, which is only allowed on loopback: binding `Server:Host` beyond it requires a password of at least 24 characters, or the server refuses to start. |
 
-When `Server:Password` is set, MCP requests must provide the password as `Authorization: Bearer <password>`, the Basic auth password, or `X-MCP-Password`.
+When `Server:Password` is set, MCP requests must provide the password as `Authorization: Bearer <password>`, the Basic auth password, or `X-MCP-Password`. `GET /healthz` stays anonymous.
+
+Logging is configured in code by DnaX.MCPFab rather than from `Serilog:WriteTo`. The keys that are honoured are `Serilog:MinimumLevel` (with `Override`), `Serilog:Console:Enabled`, and `Serilog:File:Enabled` / `Path` / `RetainedFileCountLimit` / `FileSizeLimitBytes`.
 
 Arrays use numeric indexes, for example `PAPERLESSMCP_Paperless__BaseUrl=https://paperless.example.com/`. Booleans use `true` or `false`.
 
@@ -92,13 +94,13 @@ docker pull ghcr.io/wixely/paperlessngxmcpsharp:<version>
 docker run --rm -p 5708:5708 \
   -e PAPERLESSMCP_Paperless__BaseUrl=https://paperless.example.com/ \
   -e PAPERLESSMCP_Paperless__ApiToken=<token> \
-  -e PAPERLESSMCP_Server__Password=change-me \
+  -e PAPERLESSMCP_Server__Password=<at-least-24-characters> \
   -v paperlessmcp-downloads:/downloads \
   -e PAPERLESSMCP_Paperless__DownloadDirectory=/downloads \
   ghcr.io/wixely/paperlessngxmcpsharp:<version>
 ```
 
-The image supports `linux/amd64` and `linux/arm64`. Read-only mode is on by default; set `PAPERLESSMCP_Paperless__ReadOnly=false` (and `PAPERLESSMCP_Paperless__AllowDelete=true` for deletes) only when you want write tools.
+The container binds to all interfaces, so `Server__Password` is required: without one of at least 24 characters the server refuses to start. The image supports `linux/amd64` and `linux/arm64`. Read-only mode is on by default; set `PAPERLESSMCP_Paperless__ReadOnly=false` (and `PAPERLESSMCP_Paperless__AllowDelete=true` for deletes) only when you want write tools.
 
 ## Running as a Windows Service
 
@@ -129,6 +131,7 @@ Logs land in `<install-dir>\logs\paperlessmcp-*.log`.
 ## Safety model
 
 - **Read-only by default.** All write tools call `EnsureWriteAllowed` and fail with a clear error naming the config key to flip.
+- **Errors the caller can act on.** A tool that fails returns a JSON error envelope (`{"ok":false,"code":"tool_refused","error":…,"tool":…}`) carrying the refusal or the Paperless API's status and response body.
 - **Delete double-gate.** Destructive tools also require `Paperless:AllowDelete=true`.
 - **Feature toggles.** Uploads, downloads, and metadata management can each be hidden.
 - **Inline size caps.** Both extracted text and binary downloads are capped; oversized payloads spill to disk instead of being returned through the MCP channel.

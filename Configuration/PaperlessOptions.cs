@@ -55,18 +55,3 @@ public sealed class PaperlessOptions
     /// <summary>If true, ignore TLS certificate validation errors. Use only for self-signed homelab instances.</summary>
     public bool AllowInvalidCertificate { get; set; } = false;
 }
-
-public sealed class ServerOptions
-{
-    public const string SectionName = "Server";
-
-    public string Host { get; set; } = "localhost";
-    public int Port { get; set; } = 5708;
-    public string Path { get; set; } = "/mcp";
-
-    /// <summary>Service name when running as a Windows Service.</summary>
-    public string WindowsServiceName { get; set; } = "PaperlessNgxMCPSharp";
-
-    /// <summary>Optional MCP endpoint password. Blank disables MCP password auth.</summary>
-    public string Password { get; set; } = string.Empty;
-}

@@ -6,7 +6,7 @@ using ModelContextProtocol.Server;
 namespace PaperlessNgxMCPSharp.Tools;
 
 [McpServerToolType]
-public static class SearchTools
+public sealed class SearchTools
 {
     [McpServerTool(Name = "search_autocomplete"),
      Description("Return Paperless autocomplete suggestions for a partial term.")]
@@ -19,7 +19,7 @@ public static class SearchTools
         var node = await svc.GetJsonAsync(
             $"api/search/autocomplete/?term={Uri.EscapeDataString(term)}&limit={Math.Max(1, limit)}",
             ct);
-        return node?.ToJsonString(JsonOpts.Default) ?? "[]";
+        return node?.ToJsonString() ?? "[]";
     }
 
     [McpServerTool(Name = "search_similar"),
@@ -30,7 +30,7 @@ public static class SearchTools
         CancellationToken ct = default)
     {
         var node = await svc.GetJsonAsync($"api/documents/?more_like_id={id}&page_size={svc.Options.DefaultPageSize}", ct);
-        return node?.ToJsonString(JsonOpts.Default) ?? "{}";
+        return node?.ToJsonString() ?? "{}";
     }
 
     [McpServerTool(Name = "get_statistics"),
@@ -40,7 +40,7 @@ public static class SearchTools
         CancellationToken ct = default)
     {
         var node = await svc.GetJsonAsync("api/statistics/", ct);
-        return node?.ToJsonString(JsonOpts.Default) ?? "{}";
+        return node?.ToJsonString() ?? "{}";
     }
 
     [McpServerTool(Name = "list_saved_views"),
@@ -50,7 +50,7 @@ public static class SearchTools
         CancellationToken ct = default)
     {
         var arr = await svc.ListAllAsync("api/saved_views/", ct);
-        return arr.ToJsonString(JsonOpts.Default);
+        return arr.ToJsonString();
     }
 
     [McpServerTool(Name = "remote_version"),
@@ -60,6 +60,6 @@ public static class SearchTools
         CancellationToken ct = default)
     {
         var node = await svc.GetJsonAsync("api/remote_version/", ct);
-        return node?.ToJsonString(JsonOpts.Default) ?? "{}";
+        return node?.ToJsonString() ?? "{}";
     }
 }
