@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using DnaX.MCPFab;
 using PaperlessNgxMCPSharp.Services;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
@@ -13,7 +14,7 @@ namespace PaperlessNgxMCPSharp.Tools;
 /// generic helper keeps the surface tight.
 /// </summary>
 [McpServerToolType]
-public static class MetadataTools
+public sealed class MetadataTools
 {
     private record Endpoint(string Collection, string Singular);
 
@@ -65,7 +66,7 @@ public static class MetadataTools
         var body = JsonNode.Parse(bodyJson) as JsonObject
             ?? throw new McpException("bodyJson must be a JSON object.");
         var result = await svc.SendJsonAsync(HttpMethod.Post, endpoint.Collection, body, ct);
-        return result?.ToJsonString(JsonOpts.Default) ?? "{}";
+        return result?.ToJsonString() ?? "{}";
     }
 
     [McpServerTool(Name = "update_metadata"),
@@ -83,7 +84,7 @@ public static class MetadataTools
         var body = JsonNode.Parse(bodyJson) as JsonObject
             ?? throw new McpException("bodyJson must be a JSON object.");
         var result = await svc.SendJsonAsync(HttpMethod.Patch, $"{endpoint.Collection}{id}/", body, ct);
-        return result?.ToJsonString(JsonOpts.Default) ?? "{}";
+        return result?.ToJsonString() ?? "{}";
     }
 
     [McpServerTool(Name = "delete_metadata"),
@@ -98,7 +99,7 @@ public static class MetadataTools
         svc.EnsureDeleteAllowed($"delete_metadata:{collection}");
         var endpoint = Resolve(collection);
         await svc.SendJsonAsync(HttpMethod.Delete, $"{endpoint.Collection}{id}/", null, ct);
-        return JsonSerializer.Serialize(new { deleted = true, collection, id }, JsonOpts.Default);
+        return McpJson.Object().Set("deleted", true).Set("collection", collection).Set("id", (long)id).ToJsonString();
     }
 
     [McpServerTool(Name = "create_tag"),
@@ -119,7 +120,7 @@ public static class MetadataTools
         if (!string.IsNullOrWhiteSpace(match)) body["match"] = match;
         body["matching_algorithm"] = MatchingAlgorithmToInt(matchingAlgorithm);
         var result = await svc.SendJsonAsync(HttpMethod.Post, "api/tags/", body, ct);
-        return result?.ToJsonString(JsonOpts.Default) ?? "{}";
+        return result?.ToJsonString() ?? "{}";
     }
 
     private static int MatchingAlgorithmToInt(string? value) =>
@@ -137,7 +138,7 @@ public static class MetadataTools
     {
         var endpoint = Resolve(collection);
         var arr = await svc.ListAllAsync(endpoint.Collection, ct);
-        return arr.ToJsonString(JsonOpts.Default);
+        return arr.ToJsonString();
     }
 
     private static Endpoint Resolve(string collection)

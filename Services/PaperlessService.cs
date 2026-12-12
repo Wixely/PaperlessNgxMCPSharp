@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -22,6 +21,15 @@ public sealed class PaperlessService : IDisposable
     private bool _disposed;
 
     public PaperlessService(IOptions<PaperlessOptions> options)
+        : this(options, handler: null)
+    {
+    }
+
+    /// <summary>
+    /// Takes the handler the client sends through, so tests can stand in for Paperless. Null builds
+    /// the real one, honouring <see cref="PaperlessOptions.AllowInvalidCertificate"/>.
+    /// </summary>
+    internal PaperlessService(IOptions<PaperlessOptions> options, HttpMessageHandler? handler)
     {
         _options = options.Value;
 
@@ -31,10 +39,14 @@ public sealed class PaperlessService : IDisposable
         var baseUrl = _options.BaseUrl.EndsWith('/') ? _options.BaseUrl : _options.BaseUrl + "/";
         _baseUri = new Uri(baseUrl, UriKind.Absolute);
 
-        var handler = new HttpClientHandler();
-        if (_options.AllowInvalidCertificate)
+        if (handler is null)
         {
-            handler.ServerCertificateCustomValidationCallback = (_, _, _, _) => true;
+            var clientHandler = new HttpClientHandler();
+            if (_options.AllowInvalidCertificate)
+            {
+                clientHandler.ServerCertificateCustomValidationCallback = (_, _, _, _) => true;
+            }
+            handler = clientHandler;
         }
 
         _http = new HttpClient(handler, disposeHandler: true)
@@ -107,12 +119,14 @@ public sealed class PaperlessService : IDisposable
         return await JsonNode.ParseAsync(stream, cancellationToken: ct);
     }
 
-    public async Task<JsonNode?> SendJsonAsync(HttpMethod method, string relativePath, object? body, CancellationToken ct)
+    public async Task<JsonNode?> SendJsonAsync(HttpMethod method, string relativePath, JsonNode? body, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(method, relativePath);
         if (body is not null)
         {
-            request.Content = JsonContent.Create(body);
+            // Not JsonContent.Create(object): that serialises through reflection, which a trimmed
+            // build disables. A JsonNode writes itself.
+            request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
         }
         using var response = await _http.SendAsync(request, ct);
         await EnsureSuccessAsync(response, ct);

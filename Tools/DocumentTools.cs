@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using DnaX.MCPFab;
 using PaperlessNgxMCPSharp.Services;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
@@ -9,7 +10,7 @@ using ModelContextProtocol.Server;
 namespace PaperlessNgxMCPSharp.Tools;
 
 [McpServerToolType]
-public static class DocumentTools
+public sealed class DocumentTools
 {
     [McpServerTool(Name = "list_documents"),
      Description("List documents, optionally filtered. Returns paginated metadata. Use the document id with get_document for full detail.")]
@@ -38,7 +39,7 @@ public static class DocumentTools
 
         var url = "api/documents/?" + string.Join('&', qs);
         var node = await svc.GetJsonAsync(url, ct);
-        return JsonSerializer.Serialize(Summarize(node), JsonOpts.Default);
+        return Summarize(node)?.ToJsonString() ?? "null";
     }
 
     [McpServerTool(Name = "get_document"),
@@ -49,7 +50,7 @@ public static class DocumentTools
         CancellationToken ct = default)
     {
         var node = await svc.GetJsonAsync($"api/documents/{id}/", ct);
-        return node?.ToJsonString(JsonOpts.Default) ?? "null";
+        return node?.ToJsonString() ?? "null";
     }
 
     [McpServerTool(Name = "get_document_content"),
@@ -68,14 +69,13 @@ public static class DocumentTools
             content = content[..limit];
             truncated = true;
         }
-        return JsonSerializer.Serialize(new
-        {
-            id,
-            title = node?["title"]?.GetValue<string?>(),
-            length = node?["content"]?.GetValue<string?>()?.Length ?? 0,
-            truncated,
-            content,
-        }, JsonOpts.Default);
+        return McpJson.Object()
+            .Set("id", (long)id)
+            .Set("title", node?["title"]?.GetValue<string?>())
+            .Set("length", (long)(node?["content"]?.GetValue<string?>()?.Length ?? 0))
+            .Set("truncated", truncated)
+            .Set("content", content)
+            .ToJsonString();
     }
 
     [McpServerTool(Name = "get_document_metadata"),
@@ -86,7 +86,7 @@ public static class DocumentTools
         CancellationToken ct = default)
     {
         var node = await svc.GetJsonAsync($"api/documents/{id}/metadata/", ct);
-        return node?.ToJsonString(JsonOpts.Default) ?? "null";
+        return node?.ToJsonString() ?? "null";
     }
 
     [McpServerTool(Name = "get_document_notes"),
@@ -97,7 +97,7 @@ public static class DocumentTools
         CancellationToken ct = default)
     {
         var node = await svc.GetJsonAsync($"api/documents/{id}/notes/", ct);
-        return node?.ToJsonString(JsonOpts.Default) ?? "[]";
+        return node?.ToJsonString() ?? "[]";
     }
 
     [McpServerTool(Name = "add_document_note"),
@@ -109,8 +109,8 @@ public static class DocumentTools
         CancellationToken ct = default)
     {
         svc.EnsureWriteAllowed("add_document_note");
-        var result = await svc.SendJsonAsync(HttpMethod.Post, $"api/documents/{id}/notes/", new { note }, ct);
-        return result?.ToJsonString(JsonOpts.Default) ?? "null";
+        var result = await svc.SendJsonAsync(HttpMethod.Post, $"api/documents/{id}/notes/", new JsonObject { ["note"] = note }, ct);
+        return result?.ToJsonString() ?? "null";
     }
 
     [McpServerTool(Name = "delete_document_note"),
@@ -123,7 +123,7 @@ public static class DocumentTools
     {
         svc.EnsureDeleteAllowed("delete_document_note");
         await svc.SendJsonAsync(HttpMethod.Delete, $"api/documents/{id}/notes/?id={noteId}", null, ct);
-        return JsonSerializer.Serialize(new { deleted = true, id, noteId }, JsonOpts.Default);
+        return McpJson.Object().Set("deleted", true).Set("id", (long)id).Set("noteId", (long)noteId).ToJsonString();
     }
 
     [McpServerTool(Name = "update_document"),
@@ -172,7 +172,7 @@ public static class DocumentTools
             throw new McpException("update_document: at least one field must be supplied.");
 
         var result = await svc.SendJsonAsync(HttpMethod.Patch, $"api/documents/{id}/", patch, ct);
-        return result?.ToJsonString(JsonOpts.Default) ?? "null";
+        return result?.ToJsonString() ?? "null";
     }
 
     [McpServerTool(Name = "add_document_tag"),
@@ -192,9 +192,9 @@ public static class DocumentTools
         {
             var patch = new JsonObject { ["tags"] = new JsonArray(existing.Select(i => (JsonNode)JsonValue.Create(i)).ToArray()) };
             var result = await svc.SendJsonAsync(HttpMethod.Patch, $"api/documents/{id}/", patch, ct);
-            return result?.ToJsonString(JsonOpts.Default) ?? "null";
+            return result?.ToJsonString() ?? "null";
         }
-        return JsonSerializer.Serialize(new { id, tagId, alreadyPresent = true }, JsonOpts.Default);
+        return McpJson.Object().Set("id", (long)id).Set("tagId", (long)tagId).Set("alreadyPresent", true).ToJsonString();
     }
 
     [McpServerTool(Name = "remove_document_tag"),
@@ -212,11 +212,11 @@ public static class DocumentTools
         var existing = tags.Select(t => t?.GetValue<int>() ?? -1).ToList();
         if (!existing.Remove(tagId))
         {
-            return JsonSerializer.Serialize(new { id, tagId, notPresent = true }, JsonOpts.Default);
+            return McpJson.Object().Set("id", (long)id).Set("tagId", (long)tagId).Set("notPresent", true).ToJsonString();
         }
         var patch = new JsonObject { ["tags"] = new JsonArray(existing.Select(i => (JsonNode)JsonValue.Create(i)).ToArray()) };
         var result = await svc.SendJsonAsync(HttpMethod.Patch, $"api/documents/{id}/", patch, ct);
-        return result?.ToJsonString(JsonOpts.Default) ?? "null";
+        return result?.ToJsonString() ?? "null";
     }
 
     [McpServerTool(Name = "delete_document"),
@@ -228,7 +228,7 @@ public static class DocumentTools
     {
         svc.EnsureDeleteAllowed("delete_document");
         await svc.SendJsonAsync(HttpMethod.Delete, $"api/documents/{id}/", null, ct);
-        return JsonSerializer.Serialize(new { deleted = true, id }, JsonOpts.Default);
+        return McpJson.Object().Set("deleted", true).Set("id", (long)id).ToJsonString();
     }
 
     [McpServerTool(Name = "download_document"),
@@ -247,7 +247,13 @@ public static class DocumentTools
         var dir = svc.ResolveDownloadDirectory();
         var path = Path.Combine(dir, SanitizeFileName(name));
         await File.WriteAllBytesAsync(path, bytes, ct);
-        return JsonSerializer.Serialize(new { id, path, bytes = bytes.Length, contentType, original }, JsonOpts.Default);
+        return McpJson.Object()
+            .Set("id", (long)id)
+            .Set("path", path)
+            .Set("bytes", (long)bytes.Length)
+            .Set("contentType", contentType)
+            .Set("original", original)
+            .ToJsonString();
     }
 
     [McpServerTool(Name = "download_document_inline"),
@@ -267,25 +273,23 @@ public static class DocumentTools
             var name = SanitizeFileName(serverName ?? $"document-{id}");
             var path = Path.Combine(dir, name);
             await File.WriteAllBytesAsync(path, bytes, ct);
-            return JsonSerializer.Serialize(new
-            {
-                id,
-                inline = false,
-                reason = "size_exceeds_MaxInlineBinaryBytes",
-                bytes = bytes.Length,
-                contentType,
-                path,
-            }, JsonOpts.Default);
+            return McpJson.Object()
+                .Set("id", (long)id)
+                .Set("inline", false)
+                .Set("reason", "size_exceeds_MaxInlineBinaryBytes")
+                .Set("bytes", (long)bytes.Length)
+                .Set("contentType", contentType)
+                .Set("path", path)
+                .ToJsonString();
         }
-        return JsonSerializer.Serialize(new
-        {
-            id,
-            inline = true,
-            bytes = bytes.Length,
-            contentType,
-            fileName = serverName,
-            base64 = Convert.ToBase64String(bytes),
-        }, JsonOpts.Default);
+        return McpJson.Object()
+            .Set("id", (long)id)
+            .Set("inline", true)
+            .Set("bytes", (long)bytes.Length)
+            .Set("contentType", contentType)
+            .Set("fileName", serverName)
+            .Set("base64", Convert.ToBase64String(bytes))
+            .ToJsonString();
     }
 
     [McpServerTool(Name = "download_document_thumbnail"),
@@ -301,7 +305,12 @@ public static class DocumentTools
         var name = SanitizeFileName(serverName ?? $"document-{id}-thumb.png");
         var path = Path.Combine(dir, name);
         await File.WriteAllBytesAsync(path, bytes, ct);
-        return JsonSerializer.Serialize(new { id, path, bytes = bytes.Length, contentType }, JsonOpts.Default);
+        return McpJson.Object()
+            .Set("id", (long)id)
+            .Set("path", path)
+            .Set("bytes", (long)bytes.Length)
+            .Set("contentType", contentType)
+            .ToJsonString();
     }
 
     [McpServerTool(Name = "download_document_preview"),
@@ -317,7 +326,12 @@ public static class DocumentTools
         var name = SanitizeFileName(serverName ?? $"document-{id}-preview");
         var path = Path.Combine(dir, name);
         await File.WriteAllBytesAsync(path, bytes, ct);
-        return JsonSerializer.Serialize(new { id, path, bytes = bytes.Length, contentType }, JsonOpts.Default);
+        return McpJson.Object()
+            .Set("id", (long)id)
+            .Set("path", path)
+            .Set("bytes", (long)bytes.Length)
+            .Set("contentType", contentType)
+            .ToJsonString();
     }
 
     [McpServerTool(Name = "upload_document"),
@@ -362,7 +376,10 @@ public static class DocumentTools
         }
 
         var result = await svc.PostMultipartAsync("api/documents/post_document/", content, ct);
-        return JsonSerializer.Serialize(new { taskId = result?.ToString(), fileName = Path.GetFileName(filePath) }, JsonOpts.Default);
+        return McpJson.Object()
+            .Set("taskId", result?.ToString())
+            .Set("fileName", Path.GetFileName(filePath))
+            .ToJsonString();
     }
 
     [McpServerTool(Name = "get_task"),
@@ -373,7 +390,7 @@ public static class DocumentTools
         CancellationToken ct = default)
     {
         var node = await svc.GetJsonAsync($"api/tasks/?task_id={Uri.EscapeDataString(taskId)}", ct);
-        return node?.ToJsonString(JsonOpts.Default) ?? "[]";
+        return node?.ToJsonString() ?? "[]";
     }
 
     [McpServerTool(Name = "bulk_edit_documents"),
@@ -406,7 +423,7 @@ public static class DocumentTools
             body["parameters"] = new JsonObject();
         }
         var result = await svc.SendJsonAsync(HttpMethod.Post, "api/documents/bulk_edit/", body, ct);
-        return result?.ToJsonString(JsonOpts.Default) ?? "{}";
+        return result?.ToJsonString() ?? "{}";
     }
 
     private static JsonArray ParseIntArray(string json, string paramName)
@@ -421,39 +438,43 @@ public static class DocumentTools
         {
             if (item is null || item is not JsonValue v || !v.TryGetValue<int>(out var i))
                 throw new McpException($"{paramName} must contain only integers.");
-            result.Add(i);
+            result.Add((JsonNode)JsonValue.Create(i));
         }
         return result;
     }
 
-    private static object? Summarize(JsonNode? node)
+    /// <summary>
+    /// Slims a page of documents down to the fields a caller lists by. Null members are left out,
+    /// as they always were; a null inside <c>tags</c> is kept, so the array stays positional.
+    /// </summary>
+    internal static JsonNode? Summarize(JsonNode? node)
     {
         if (node is not JsonObject obj) return node;
         var results = obj["results"] as JsonArray;
         if (results is null) return obj;
-        var slim = results.Select(r => r is JsonObject d ? new
-        {
-            id = d["id"]?.GetValue<int?>(),
-            title = d["title"]?.GetValue<string?>(),
-            created = d["created"]?.GetValue<string?>(),
-            added = d["added"]?.GetValue<string?>(),
-            modified = d["modified"]?.GetValue<string?>(),
-            correspondent = d["correspondent"]?.GetValue<int?>(),
-            document_type = d["document_type"]?.GetValue<int?>(),
-            storage_path = d["storage_path"]?.GetValue<int?>(),
-            tags = (d["tags"] as JsonArray)?.Select(t => t?.GetValue<int?>()),
-            archive_serial_number = d["archive_serial_number"]?.ToString(),
-            original_file_name = d["original_file_name"]?.GetValue<string?>(),
-            archived_file_name = d["archived_file_name"]?.GetValue<string?>(),
-        } : (object?)r);
-        return new
-        {
-            count = obj["count"]?.GetValue<int?>(),
-            next = obj["next"]?.GetValue<string?>(),
-            previous = obj["previous"]?.GetValue<string?>(),
-            results = slim,
-        };
+        var slim = McpJson.Array(results, r => r is JsonObject d
+            ? McpJson.Object()
+                .Set("id", Int(d["id"]))
+                .Set("title", d["title"]?.GetValue<string?>())
+                .Set("created", d["created"]?.GetValue<string?>())
+                .Set("added", d["added"]?.GetValue<string?>())
+                .Set("modified", d["modified"]?.GetValue<string?>())
+                .Set("correspondent", Int(d["correspondent"]))
+                .Set("document_type", Int(d["document_type"]))
+                .Set("storage_path", Int(d["storage_path"]))
+                .Set("tags", d["tags"] is JsonArray tags ? McpJson.Array(tags, t => JsonValue.Create(Int(t))) : null)
+                .Set("archive_serial_number", d["archive_serial_number"]?.ToString())
+                .Set("original_file_name", d["original_file_name"]?.GetValue<string?>())
+                .Set("archived_file_name", d["archived_file_name"]?.GetValue<string?>())
+            : r?.DeepClone());
+        return McpJson.Object()
+            .Set("count", Int(obj["count"]))
+            .Set("next", obj["next"]?.GetValue<string?>())
+            .Set("previous", obj["previous"]?.GetValue<string?>())
+            .Set("results", slim);
     }
+
+    private static long? Int(JsonNode? node) => node?.GetValue<int?>();
 
     private static string SanitizeFileName(string name)
     {
